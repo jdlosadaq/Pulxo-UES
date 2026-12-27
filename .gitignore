@@ -10,3 +10,11 @@ docs/*.pdf
 reports/
 research_notes/
 datos/
+
+# Documentos, diapositivas y sus generadores (se quedan en local)
+.vscode/
+dist/
+poster/
+docs/*.py
+docs/*.html
+docs/*.md
