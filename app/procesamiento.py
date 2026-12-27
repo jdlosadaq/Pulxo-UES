@@ -126,6 +126,21 @@ def morfologia(suave, fs=FS):
     return pulso, segunda, marcas[0], indices(amplitudes(segunda, marcas))[0], len(posiciones)
 
 
+def referencias_pulso(pulso, marcas):
+    a, e = marcas[0], marcas[4]
+    prominencia = 0.005 * np.ptp(pulso)
+    pico = int(a) + int(np.argmax(pulso[int(a):]))
+    muesca = dicrota = np.nan
+    if not np.isnan(e):
+        valles = find_peaks(-pulso[int(e):], prominence=prominencia)[0]
+        if valles.size:
+            muesca = int(e) + valles[0]
+            picos = find_peaks(pulso[int(muesca):], prominence=prominencia)[0]
+            if picos.size:
+                dicrota = muesca + picos[0]
+    return pico, muesca, dicrota
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("Usar app/procesamiento.py con la ruta de un CSV de sesiones/")

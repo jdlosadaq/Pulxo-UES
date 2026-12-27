@@ -5,13 +5,11 @@ import threading
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
 from interfaz import (
-    COLORES_ZONA, ESCALA_MINIMA, ESTABILIZACION, HRV, LIMITES_FC, SEGMENTO_APAGADO, SEGMENTOS_PI, SPO2_MINIMA, TENDENCIA, VENTANA, VENTANA_HRV, Ajustes, Panel, estilo_zona, estilo_segmento, segmentos_pi, texto_cambio,
-    zona_hrv,
+    COLORES_ZONA, ESCALA_MINIMA, ESTABILIZACION, LIMITES_FC, SEGMENTO_APAGADO, SEGMENTOS_PI, SPO2_MINIMA, TENDENCIA, VENTANA, Ajustes, Panel, estado_rango, estilo_segmento, rango_agi, segmentos_pi, texto_cambio,
 )
 from lector import FS
 
@@ -161,7 +159,6 @@ ruidoso.calcular()
 assert "Midiendo" in ruidoso.estado.text() and "poco fiable" not in ruidoso.estado.text(), ruidoso.estado.text()
 assert not ruidoso.midiendo and not ruidoso.ventana_onda.isVisible()
 assert ruidoso.valor_fc.text() == ruidoso.valor_sat.text() == ruidoso.valor_pi.text() == "--"
-assert len(ruidoso.ir_hrv) == VENTANA
 
 assert [segmentos_pi(p) for p in (0.1, 0.5, 0.6, 4, 4.01, 5, 20)] == [1, 1, 2, 8, 9, 10, 10]
 
@@ -186,66 +183,23 @@ assert esquina(abajo).y() > esquina(arriba).y() and esquina(abajo).x() == esquin
 assert esquina(abajo).x() > esquina(debil.valor_pi).x() + debil.valor_pi.width()
 assert (abajo.width(), abajo.height()) == (30, 14)
 
-assert [zona_hrv(v, (19, 75)) for v in (5, 19, 40, 75, 120)] == [0, 1, 1, 2, 2]
-
-
-def pulsos(rr, n):
-    u = np.arange(n)[:, None] / FS - np.cumsum(rr)[None, :]
-    return 60000 - 1200 * (np.exp(-((u - 0.15) / 0.07) ** 2) + 0.5 * np.exp(-((u - 0.45) / 0.09) ** 2)).sum(axis=1)
-
-
-def panel_hrv(rr):
-    p = Panel(iter(threading.Event().wait, None), "Prueba")
-    assert not hasattr(p, "flecha") and not hasattr(p, "bloques")
-    p.ventana_onda.show()
-    ir = pulsos(rr, 62 * FS)
-    for segundo in range(62):
-        for n in range(segundo * FS, (segundo + 1) * FS):
-            p.cola.put((n, 50000, int(ir[n])))
-        p.refrescar()
-        p.calcular()
-        if segundo == 29:
-            assert p.ventana_onda.bloques["RMSSD"][0].text() == "--"
-            assert "Acumulando señal: 30 / 60 s" in p.ventana_onda.bloques["RMSSD"][2].text(), p.ventana_onda.bloques["RMSSD"][2].text()
-    return p
-
-
-def encendidas(p, nombre):
-    escala = p.ventana_onda.bloques[nombre][1]
-    return [i for i, e in enumerate(escala) if e.styleSheet() == estilo_zona(COLORES_ZONA[i], True)]
-
-
-generador = np.random.default_rng(3)
-for sigma, esperada in ((0, 0), (0.04, 1), (0.1, 2)):
-    p = panel_hrv(0.8 + generador.normal(0, sigma, 80))
-    for nombre in HRV:
-        valor, _, interpretacion = p.ventana_onda.bloques[nombre]
-        assert valor.text() != "--", (sigma, nombre)
-        zona = zona_hrv(float(valor.text()), HRV[nombre][1])
-        assert encendidas(p, nombre) == [zona], (sigma, nombre, encendidas(p, nombre))
-        assert interpretacion.text() == HRV[nombre][2][zona]
-    assert encendidas(p, "RMSSD") == [esperada], (sigma, p.ventana_onda.bloques["RMSSD"][0].text())
-
-assert p.ventana_onda.panel_hrv.isHidden() and p.ventana_onda.flecha.arrowType() == Qt.ArrowType.RightArrow
-p.ventana_onda.flecha.click()
-assert not p.ventana_onda.panel_hrv.isHidden() and p.ventana_onda.flecha.arrowType() == Qt.ArrowType.DownArrow
-p.ventana_onda.flecha.click()
-assert p.ventana_onda.panel_hrv.isHidden() and p.ventana_onda.flecha.arrowType() == Qt.ArrowType.RightArrow
-
-for n in range(62 * FS, 72 * FS):
-    p.cola.put((n, 500, 600))
-p.refrescar()
-p.calcular()
-assert "Sin dedo" in p.estado.text() and len(p.ir_hrv) == 0
-assert p.ventana_onda.bloques["RMSSD"][0].text() == "--" and encendidas(p, "RMSSD") == []
-
 assert texto_cambio(99.7, 100, True) == "Cambio: +0 %" and texto_cambio(70, 100, True) == "Cambio: -30 %"
 assert texto_cambio(-2.101, -2.1, False) == "Cambio: +0.00" and texto_cambio(-2.0, -2.1, False) == "Cambio: +0.10"
 assert texto_cambio(None, 1, True) == texto_cambio(1, None, False) == "Cambio: --"
+assert estado_rango(72, (60, 100))[0] == "●" and estado_rango(50, (60, 100))[0] == "▼" and estado_rango(110, (60, 100))[0] == "▲"
+assert estado_rango(None, (60, 100)) == estado_rango(5, None) == ("", "")
+assert rango_agi("30-39")[0] < -0.8 < rango_agi("30-39")[1] and rango_agi("70-79")[0] > rango_agi("30-39")[0]
 
 principal = Panel(iter(threading.Event().wait, None), "Prueba")
 onda = principal.ventana_onda
 assert onda.isHidden() and not onda.boton_base.isEnabled() and onda.tarjetas["b/a"][0].text() == "--"
+assert not onda.estado.isHidden()
+for nombre, (ahora, _, _) in onda.tarjetas.items():
+    ayuda_tarjeta = ahora.parentWidget().toolTip()
+    assert nombre in ayuda_tarjeta.split("</b>")[0], nombre
+    assert all(s in ayuda_tarjeta for s in ("Qué es", "Cómo se calcula", "Para qué sirve", "Rangos", "A qué se asocia", "Referencias")), nombre
+assert not any("Profundidad de la onda b respecto" in e.text() for e in onda.findChildren(QLabel))
+assert not any(e.wordWrap() and e.styleSheet() == "color: #6b7078; font-size: 12px;" and "Combina las cinco" in e.text() for e in onda.findChildren(QLabel))
 diez = np.arange(VENTANA) / FS
 desfase = diez[:, None] - np.arange(0, 11, 0.85)[None, :]
 subida = np.clip(desfase, 0, None) / 0.05
@@ -265,15 +219,49 @@ alimentar_forma(0, 1)
 assert "Midiendo" in principal.estado.text(), principal.estado.text()
 principal.boton_onda.click()
 assert not onda.isHidden() and onda.boton_base.isEnabled()
+titulos = [e.text() for e in onda.findChildren(QLabel)]
+assert "MORFOLOGÍA DE LA ONDA DE PULSO" in titulos
+assert not any("RMSSD" in x or "SDNN" in x or "Variabilidad" in x for x in titulos), titulos
+onda.edad.setCurrentIndex(1)
+assert onda.rangos["AGI"] == rango_agi("Menos de 20") and rango_agi("Menos de 20")[1] < rango_agi("20-29")[1]
+onda.edad.setCurrentIndex(3)
+assert onda.rangos["AGI"] == rango_agi("30-39")
+onda.sexo.setCurrentIndex(1)
+assert onda.rangos["AGI"] == rango_agi("30-39", "Mujer") and rango_agi("30-39", "Mujer")[0] > rango_agi("30-39", "Hombre")[0]
+onda.sexo.setCurrentIndex(0)
+onda.edad.setCurrentIndex(0)
+assert "AGI" not in onda.rangos
+assert not hasattr(onda, "panel_hrv") and not hasattr(principal, "ir_hrv")
+assert not any(x.startswith(("Gris punteado", "b/a y AGI", "¿CÓMO")) for x in titulos), titulos
 disponible = principal.screen().availableGeometry()
 assert onda.parent() is None
 assert onda.frameGeometry().height() <= disponible.height(), (onda.frameGeometry(), disponible)
 assert disponible.contains(onda.frameGeometry().topLeft())
-assert "latidos" in onda.estado.text(), onda.estado.text()
+assert onda.estado.isHidden() and onda.estado.text() == "Esperando señal"
 for nombre, (ahora, base, cambio) in onda.tarjetas.items():
     assert ahora.text() != "--" and base.text() == "Base: --" and cambio.text() == "Cambio: --", nombre
 assert -1.0 < float(onda.tarjetas["b/a"][0].text()) < -0.7, onda.tarjetas["b/a"][0].text()
 assert len(onda.puntos.data) == 5 and all(letra.isVisible() for letra in onda.letras)
+assert all(letra.toolTip() and f"Onda {nombre}" in letra.toolTip() for letra, nombre in zip(onda.letras, "abcde"))
+assert len(onda.puntos_pulso.data) >= 5 and any("Pico sistólico" in s for s in onda.puntos_pulso.data["data"])
+
+
+class Pasar:
+    exit = False
+
+    def __init__(self, punto):
+        self.punto = punto
+
+    def pos(self):
+        return self.punto
+
+
+app.processEvents()
+for grafica, puntos, textos in ((onda.graf_apg, onda.puntos, ("Onda a", "Onda b", "Onda c", "Onda d", "Onda e")), (onda.graf_pulso, onda.puntos_pulso, ("inicio de la subida", "final de la subida", "hombro sistólico", "final del hombro", "muesca dicrota"))):
+    for k, texto in enumerate(textos):
+        grafica.getViewBox().setToolTip("")
+        puntos.hoverEvent(Pasar(puntos.points()[k].pos()))
+        assert texto in grafica.getViewBox().toolTip(), (texto, grafica.getViewBox().toolTip()[:80])
 assert len(onda.curvas_tendencia["PI"].getData()[0] or []) == 0
 
 onda.boton_base.click()
@@ -289,21 +277,10 @@ for n in range(2 * VENTANA, 3 * VENTANA):
     principal.cola.put((n, 500, 600))
 principal.refrescar()
 principal.calcular()
-assert "Esperando" in onda.estado.text() and onda.tarjetas["AGI"][0].text() == "--"
+assert not onda.estado.isHidden() and onda.estado.text() == "Esperando señal" and onda.tarjetas["AGI"][0].text() == "--"
 assert onda.base is not None and onda.tarjetas["AGI"][1].text() != "Base: --"
 assert len(onda.puntos.data) == 0 and not any(letra.isVisible() for letra in onda.letras)
 principal.close()
 assert onda.isHidden()
-
-cerrada = Panel(iter(threading.Event().wait, None), "Prueba")
-ir_cerrada = pulsos(0.8 + np.random.default_rng(2).normal(0, 0.04, 80), 62 * FS)
-for n in range(62 * FS):
-    cerrada.cola.put((n, 50000, int(ir_cerrada[n])))
-cerrada.refrescar()
-cerrada.calcular()
-assert cerrada.ventana_onda.bloques["RMSSD"][0].text() == "--"
-cerrada.boton_onda.click()
-assert cerrada.ventana_onda.bloques["RMSSD"][0].text() != "--"
-cerrada.close()
 
 print("OK")

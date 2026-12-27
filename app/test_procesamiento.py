@@ -3,7 +3,7 @@ import numpy as np
 from lector import FS
 from procesamiento import (
     amplitudes, calidad_senal, frecuencia_cardiaca, indice_perfusion, indices, latido_promedio, morfologia, ondas,
-    segunda_derivada, spo2, suavizar, variabilidad,
+    referencias_pulso, segunda_derivada, spo2, suavizar, variabilidad,
 )
 
 t = np.arange(30 * FS) / FS
@@ -100,5 +100,15 @@ for semilla in range(6):
     estables.append(morfologia(suavizar(-ruidoso))[3])
 estables = np.array(estables)
 assert np.ptp(estables[:, 0]) < 0.2 and np.ptp(estables[:, 1]) < 0.1, estables[:, :2]
+
+indice = np.arange(100)
+con_muesca = np.exp(-((indice - 40) / 8) ** 2) + 0.5 * np.exp(-((indice - 75) / 9) ** 2)
+pico, muesca, dicrota = referencias_pulso(con_muesca, np.array([25, 33, 45, 55, 50.0]))
+assert pico == 40 and 56 <= muesca <= 66 and abs(dicrota - 75) <= 1, (pico, muesca, dicrota)
+pico, muesca, dicrota = referencias_pulso(con_muesca, np.array([25, 33, 45, 55, np.nan]))
+assert pico == 40 and np.isnan(muesca) and np.isnan(dicrota)
+sin_dicrota = np.exp(-((indice - 40) / 8) ** 2)
+pico, muesca, dicrota = referencias_pulso(sin_dicrota, np.array([25, 33, 45, 55, 50.0]))
+assert pico == 40 and np.isnan(dicrota)
 
 print("OK")
